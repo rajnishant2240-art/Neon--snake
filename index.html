@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cyberpunk Snake</title>
+    <style>
+        /* CYBERPUNK AESTHETIC STYLES */
+        body {
+            background-color: #050510;
+            color: #00ffcc;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden; /* Prevent scrolling on mobile */
+            touch-action: none;
+        }
+
+        h1 {
+            margin: 0 0 10px 0;
+            text-shadow: 0 0 10px #00ffcc, 0 0 20px #00ffcc;
+            font-size: 24px;
+            letter-spacing: 2px;
+        }
+
+        #score-board {
+            font-size: 20px;
+            margin-bottom: 10px;
+            text-shadow: 0 0 5px #ff00ff;
+            color: #ff00ff;
+        }
+
+        canvas {
+            background-color: #000;
+            border: 2px solid #00ffcc;
+            box-shadow: 0 0 20px #00ffcc, inset 0 0 20px #00ffcc;
+            display: block;
+        }
+
+        /* MOBILE CONTROLS STYLING */
+        .controls {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: 60px 60px 60px;
+            grid-template-rows: 60px 60px;
+            gap: 10px;
+        }
+
+        .btn {
+            width: 60px;
+            height: 60px;
+            background: rgba(0, 255, 204, 0.1);
+            border: 1px solid #00ffcc;
+            color: #00ffcc;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            cursor: pointer;
+            user-select: none;
+            box-shadow: 0 0 10px rgba(0, 255, 204, 0.2);
+            transition: all 0.1s;
+        }
+
+        .btn:active {
+            background: #00ffcc;
+            color: #000;
+            box-shadow: 0 0 20px #00ffcc;
+        }
+
+        /* Grid positioning for D-Pad */
+        .up { grid-column: 2; grid-row: 1; }
+        .left { grid-column: 1; grid-row: 2; }
+        .down { grid-column: 2; grid-row: 2; }
+        .right { grid-column: 3; grid-row: 2; }
+
+        /* Game Over Modal */
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid #ff0000;
+            padding: 20px;
+            text-align: center;
+            display: none; /* Hidden by default */
+            box-shadow: 0 0 30px #ff0000;
+        }
+        
+        #game-over h2 {
+            color: #ff0000;
+            text-shadow: 0 0 10px #ff0000;
+        }
+
+        button.restart {
+            background: #ff00ff;
+            border: none;
+            padding: 10px 20px;
+            color: white;
+            font-family: inherit;
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+            box-shadow: 0 0 10px #ff00ff;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>NEON SNAKE</h1>
+    <div id="score-board">SCORE: 0</div>
+
+    <canvas id="gameCanvas" width="300" height="300"></canvas>
+
+    <div class="controls">
+        <div class="btn up" onclick="changeDirection('UP')">▲</div>
+        <div class="btn left" onclick="changeDirection('LEFT')">◀</div>
+        <div class="btn down" onclick="changeDirection('DOWN')">▼</div>
+        <div class="btn right" onclick="changeDirection('RIGHT')">▶</div>
+    </div>
+
+    <div id="game-over">
+        <h2>SYSTEM FAILURE</h2>
+        <p>Final Score: <span id="final-score">0</span></p>
+        <button class="restart" onclick="resetGame()">REBOOT SYSTEM</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreElement = document.getElementById("score-board");
+        const gameOverScreen = document.getElementById("game-over");
+        const finalScoreElement = document.getElementById("final-score");
+
+        const box = 15; // Size of one grid square
+        let score = 0;
+        let gameLoop;
+        
+        // Snake & Food
+        let snake = [];
+        snake[0] = { x: 10 * box, y: 10 * box };
+        let food = {
+            x: Math.floor(Math.random() * (canvas.width / box)) * box,
+            y: Math.floor(Math.random() * (canvas.height / box)) * box
+        };
+
+        let d; // Direction
+
+        // Keyboard controls
+        document.addEventListener("keydown", direction);
+
+        function direction(event) {
+            let key = event.keyCode;
+            if(key == 37 && d != "RIGHT") d = "LEFT";
+            else if(key == 38 && d != "DOWN") d = "UP";
+            else if(key == 39 && d != "LEFT") d = "RIGHT";
+            else if(key == 40 && d != "UP") d = "DOWN";
+        }
+
+        // Mobile/Button controls
+        function changeDirection(dir) {
+            if (dir === "LEFT" && d !== "RIGHT") d = "LEFT";
+            if (dir === "UP" && d !== "DOWN") d = "UP";
+            if (dir === "RIGHT" && d !== "LEFT") d = "RIGHT";
+            if (dir === "DOWN" && d !== "UP") d = "DOWN";
+        }
+
+        function collision(head, array) {
+            for (let i = 0; i < array.length; i++) {
+                if (head.x == array[i].x && head.y == array[i].y) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function draw() {
+            // Clear screen
+            ctx.fillStyle = "#050510";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Grid (faint lines)
+            ctx.strokeStyle = "rgba(0, 255, 204, 0.1)";
+            ctx.lineWidth = 0.5;
+            for(let i=0; i<canvas.width; i+=box) {
+                ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,canvas.height); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(canvas.width,i); ctx.stroke();
+            }
+
+            // Draw Snake
+            for (let i = 0; i < snake.length; i++) {
+                ctx.fillStyle = (i == 0) ? "#00ffcc" : "#009977"; // Head is brighter
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = "#00ffcc";
+                ctx.fillRect(snake[i].x, snake[i].y, box, box);
+                ctx.shadowBlur = 0; // Reset shadow for other elements
+            }
+
+            // Draw Food
+            ctx.fillStyle = "#ff00ff";
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "#ff00ff";
+            ctx.fillRect(food.x, food.y, box, box);
+            ctx.shadowBlur = 0;
+
+            // Old head position
+            let snakeX = snake[0].x;
+            let snakeY = snake[0].y;
+
+            // Movement
+            if (d == "LEFT") snakeX -= box;
+            if (d == "UP") snakeY -= box;
+            if (d == "RIGHT") snakeX += box;
+            if (d == "DOWN") snakeY += box;
+
+            // Wrap around walls (Cyberpunk style: teleport walls) - Optional
+            // For this version, walls kill you (Classic style)
+            
+            // Check if snake eats food
+            if (snakeX == food.x && snakeY == food.y) {
+                score++;
+                scoreElement.innerHTML = "SCORE: " + score;
+                food = {
+                    x: Math.floor(Math.random() * (canvas.width / box)) * box,
+                    y: Math.floor(Math.random() * (canvas.height / box)) * box
+                }
+                // Speed increases slightly? (Optional complexity)
+            } else {
+                // Remove tail
+                snake.pop();
+            }
+
+            let newHead = { x: snakeX, y: snakeY };
+
+            // Game Over Rules (Wall collision or Self collision)
+            if (snakeX < 0 || snakeX >= canvas.width || snakeY < 0 || snakeY >= canvas.height || collision(newHead, snake)) {
+                clearInterval(gameLoop);
+                gameOverScreen.style.display = "block";
+                finalScoreElement.innerText = score;
+                return;
+            }
+
+            snake.unshift(newHead);
+        }
+
+        function resetGame() {
+            score = 0;
+            scoreElement.innerHTML = "SCORE: 0";
+            snake = [];
+            snake[0] = { x: 10 * box, y: 10 * box };
+            d = undefined;
+            gameOverScreen.style.display = "none";
+            
+            // Restart loop
+            clearInterval(gameLoop);
+            gameLoop = setInterval(draw, 100);
+        }
+
+        // Start game loop
+        gameLoop = setInterval(draw, 100);
+
+    </script>
+</body>
+</html>
